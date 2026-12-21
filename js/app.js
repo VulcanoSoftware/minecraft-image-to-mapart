@@ -623,26 +623,97 @@
     const out = $('placementOut');
     const cx = Math.floor((S.posX + 64) / 128) * 128 - 64;
     const cz = Math.floor((S.posZ + 64) / 128) * 128 - 64;
-    const rows = [];
-    const kv = function (k, v) { rows.push('<div class="kv"><span>' + k + '</span><span>' + v + '</span></div>'); };
-    kv('Map area (north-west corner)', '<code>X ' + cx + ', Z ' + cz + '</code>');
-    kv('Map area (south-east corner)', '<code>X ' + (cx + 127) + ', Z ' + (cz + 127) + '</code>');
-    if (result && result.style !== 'mapfile') {
-      const regs = regions();
-      if (regs.length === 1) {
-        kv('Schematic origin (min corner)', '<code>X ' + cx + ', Y ' + S.posY + ', Z ' + (cz - 1) + '</code>');
-        const g = mapGrid(result.w, result.h);
-        if (g.cols * g.rows > 1) kv('Covers', g.cols + ' × ' + g.rows + ' map areas going east (+X) and south (+Z)');
-      } else {
-        regs.forEach(function (r) {
-          kv('Map ' + (r.row + 1) + '-' + (r.col + 1) + ' origin (if built side by side)',
-            '<code>X ' + (cx + r.col * 128) + ', Y ' + S.posY + ', Z ' + (cz + r.row * 128 - 1) + '</code>');
-        });
-        rows.push('<p class="hint warn">With one file per map, the noobline of a map overlaps the last row of the map above it. Build each map in its own map area (not directly adjacent) or turn off “One file per map”.</p>');
-      }
-      rows.push('<p class="hint">The noobline row (Z ' + (cz - 1) + ') lies just outside the map area on the north side. With WorldEdit, stand exactly on the origin and use <code>//paste -a</code>.</p>');
+    const sz = result ? { w: result.w, h: result.h } : targetSize();
+    const g = mapGrid(sz.w, sz.h);
+    const multi = g.cols * g.rows > 1;
+    const buildable = !result || result.style !== 'mapfile';
+    const split = buildable && S.splitMaps && multi;
+    const coord = function (x, z) { return '<code>X ' + x + ', Z ' + z + '</code>'; };
+    const html = [];
+
+    // Summary for the whole painting.
+    const ex = cx + g.cols * 128 - 1, ez = cz + g.rows * 128 - 1;
+    html.push('<div class="place-summary">');
+    const kv = function (k, v) { html.push('<div class="kv"><span>' + k + '</span><span>' + v + '</span></div>'); };
+    kv(multi ? 'Whole painting (' + g.cols + ' × ' + g.rows + ' maps)' : 'Map area', coord(cx, cz) + ' → ' + coord(ex, ez));
+    if (buildable && !split) {
+      kv('Schematic origin (min corner)', '<code>X ' + cx + ', Y ' + S.posY + ', Z ' + (cz - 1) + '</code>');
     }
-    out.innerHTML = rows.join('');
+    html.push('</div>');
+
+    // Visual grid of the maps.
+    if (multi) {
+      html.push('<div class="place-grid" style="grid-template-columns:repeat(' + g.cols + ', minmax(0, 1fr))">');
+      for (let r = 0; r < g.rows; r++) {
+        for (let c = 0; c < g.cols; c++) {
+          const x = cx + c * 128, z = cz + r * 128;
+          html.push('<div class="place-cell" data-map="' + r + ',' + c + '"><b>Map ' + (r + 1) + '-' + (c + 1) + '</b>' +
+            '<span>X ' + x + ' … ' + (x + 127) + '</span><span>Z ' + z + ' … ' + (z + 127) + '</span></div>');
+        }
+      }
+      html.push('</div>');
+      html.push('<p class="hint">Map numbers are <b>row-column</b>: rows go south (+Z), columns go east (+X). North is at the top, like the preview. Hover a map to highlight it in the preview.</p>');
+    }
+
+    // Table with all four corners of every map.
+    html.push('<div class="place-table-wrap"><table class="mat place-table"><thead><tr><th>Map</th>' +
+      '<th>North-west corner</th><th>North-east corner</th><th>South-west corner</th><th>South-east corner</th>' +
+      '<th>Center</th>' + (split ? '<th>Schematic origin</th>' : '') + '<th></th></tr></thead><tbody>');
+    const lines = [];
+    for (let r = 0; r < g.rows; r++) {
+      for (let c = 0; c < g.cols; c++) {
+        const x = cx + c * 128, z = cz + r * 128;
+        const label = 'Map ' + (r + 1) + '-' + (c + 1);
+        const origin = 'X ' + x + ', Y ' + S.posY + ', Z ' + (z - 1);
+        html.push('<tr data-map="' + r + ',' + c + '"><td><b>' + label + '</b></td>' +
+          '<td>' + coord(x, z) + '</td><td>' + coord(x + 127, z) + '</td>' +
+          '<td>' + coord(x, z + 127) + '</td><td>' + coord(x + 127, z + 127) + '</td>' +
+          '<td>' + coord(x + 64, z + 64) + '</td>' +
+          (split ? '<td><code>' + origin + '</code></td>' : '') +
+          '<td><button type="button" class="btn small ghost copy-row" data-copy="' + r + ',' + c + '">Copy</button></td></tr>');
+        lines.push(label + ': NW ' + x + ' ' + z + ' | NE ' + (x + 127) + ' ' + z + ' | SW ' + x + ' ' + (z + 127) +
+          ' | SE ' + (x + 127) + ' ' + (z + 127) + ' | center ' + (x + 64) + ' ' + (z + 64) + (split ? ' | origin ' + origin : ''));
+      }
+    }
+    html.push('</tbody></table></div>');
+    html.push('<div class="place-actions"><button type="button" class="btn small" id="copyAllCorners">Copy all coordinates</button></div>');
+
+    if (buildable) {
+      if (split) {
+        html.push('<p class="hint warn">With one file per map, the noobline of a map overlaps the last row of the map above it. Build each map in its own map area (not directly adjacent) or turn off “One file per map”.</p>');
+      }
+      html.push('<p class="hint">The noobline row lies one block north of the map area (Z ' + (cz - 1) + ' for the top row). ' +
+        'Stand at a map’s center with an empty map to create it. With WorldEdit, stand exactly on the schematic origin and use <code>//paste -a</code>.</p>');
+    }
+    out.innerHTML = html.join('');
+    out._lines = lines;
+  }
+
+  function copyText(text) {
+    const done = function () { toast('Coordinates copied to the clipboard.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+    ta.remove();
+  }
+
+  function highlightMap(key) {
+    const hl = $('mapHighlight');
+    if (!key || !result) { hl.classList.add('hidden'); return; }
+    const p = key.split(',').map(Number);
+    const x = p[1] * 128, y = p[0] * 128;
+    if (x >= result.w || y >= result.h) { hl.classList.add('hidden'); return; }
+    hl.style.left = (x / result.w) * 100 + '%';
+    hl.style.top = (y / result.h) * 100 + '%';
+    hl.style.width = (Math.min(128, result.w - x) / result.w) * 100 + '%';
+    hl.style.height = (Math.min(128, result.h - y) / result.h) * 100 + '%';
+    hl.innerHTML = '<span>Map ' + (p[0] + 1) + '-' + (p[1] + 1) + '</span>';
+    hl.classList.remove('hidden');
   }
 
   function escapeHtml(s) {
@@ -959,7 +1030,7 @@
         if (b[1] === 'int' && el.type === 'number') clampSettings();
         updateOutputs();
         save();
-        if (b[2] === 'convert') { updateUIState(); scheduleConvert(); }
+        if (b[2] === 'convert') { updateUIState(); scheduleConvert(); renderPlacement(); }
         else if (b[2] === 'build') { updateUIState(); refreshBuildInfo(); }
         else if (b[2] === 'view') applyZoom();
         else if (b[2] === 'placement') renderPlacement();
@@ -1094,6 +1165,22 @@
       save(); renderPaletteEditor(); updateUIState(); scheduleConvert();
     });
     $('paletteDialog').addEventListener('close', function () { updateUIState(); });
+
+    const placeOut = $('placementOut');
+    placeOut.addEventListener('click', function (e) {
+      const t = e.target;
+      if (t.id === 'copyAllCorners') copyText((placeOut._lines || []).join('\n'));
+      else if (t.classList.contains('copy-row')) {
+        const p = t.getAttribute('data-copy').split(',').map(Number);
+        const g = result ? mapGrid(result.w, result.h) : mapGrid(targetSize().w, targetSize().h);
+        copyText((placeOut._lines || [])[p[0] * g.cols + p[1]] || '');
+      }
+    });
+    placeOut.addEventListener('mouseover', function (e) {
+      const el = e.target.closest('[data-map]');
+      highlightMap(el ? el.getAttribute('data-map') : null);
+    });
+    placeOut.addEventListener('mouseleave', function () { highlightMap(null); });
 
     $('helpBtn').addEventListener('click', function () { $('helpDialog').showModal(); });
 
