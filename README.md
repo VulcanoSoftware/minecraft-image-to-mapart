@@ -1,4 +1,4 @@
-# MapArt Studio
+# MapArt Studio 
 
 Turn any image into a Minecraft map art schematic, right in your browser. No server, no uploads – everything runs locally.
 
