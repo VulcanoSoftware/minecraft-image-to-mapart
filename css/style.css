@@ -245,6 +245,25 @@ table.mat .sw { display: inline-block; width: 14px; height: 14px; border-radius:
 .placement-out { margin-top: 10px; display: grid; gap: 6px; }
 .placement-out .kv { display: flex; gap: 10px; }
 .placement-out .kv span:first-child { color: var(--muted); min-width: 220px; }
+.place-summary { display: grid; gap: 6px; }
+.place-grid { display: grid; gap: 4px; max-width: 760px; }
+.place-cell {
+  display: flex; flex-direction: column; gap: 1px; padding: 7px 9px; border: 1px solid var(--line);
+  border-radius: 7px; background: var(--card); font-size: 12px; color: var(--muted); cursor: default; min-width: 0;
+}
+.place-cell b { color: var(--text); font-size: 12.5px; }
+.place-cell span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.place-cell:hover, .place-table tbody tr:hover { border-color: var(--accent); background: #18221a; }
+.place-table-wrap { overflow-x: auto; }
+.place-table td { font-variant-numeric: tabular-nums; }
+.place-actions { display: flex; gap: 8px; }
+.map-highlight {
+  position: absolute; pointer-events: none; box-shadow: inset 0 0 0 3px var(--accent), 0 0 0 9999px rgba(0, 0, 0, .45);
+  display: flex; align-items: flex-start; justify-content: flex-start; line-height: 1.2;
+  color: var(--accent-ink); font-weight: 700; font-size: 12px;
+}
+.map-highlight span { background: var(--accent); padding: 3px 7px; border-bottom-right-radius: 6px; }
+.stage { overflow: hidden; }
 
 /* ---------- Dialogs ---------- */
 .dialog {
