@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MapArt Studio – Image to Minecraft Map Art Schematic</title>
+  <meta name="description" content="Convert any image into a Minecraft map art schematic (.litematic, .schem, .nbt) or map file right in your browser. Templates like wool only, carpet only, concrete only and many advanced options.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='8' height='8' fill='%237fb238'/%3E%3Crect x='8' width='8' height='8' fill='%23d87f33'/%3E%3Crect y='8' width='8' height='8' fill='%23334cb2'/%3E%3Crect x='8' y='8' width='8' height='8' fill='%23e5e533'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="simple">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <div>
+        <h1>MapArt Studio</h1>
+        <p class="tagline">Turn any image into a Minecraft map art schematic</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="segmented" role="radiogroup" aria-label="Interface mode">
+        <button type="button" id="modeSimple" class="active" role="radio" aria-checked="true">Simple</button>
+        <button type="button" id="modeAdvanced" role="radio" aria-checked="false">Advanced</button>
+      </div>
+      <button type="button" class="btn ghost" id="helpBtn">How to build</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- ================= CONTROLS ================= -->
+    <aside class="panel" id="controls">
+
+      <section class="card">
+        <h2><span class="step">1</span> Image</h2>
+        <label class="dropzone" id="dropzone" tabindex="0">
+          <input type="file" id="fileInput" accept="image/*" hidden>
+          <div class="dz-inner" id="dzInner">
+            <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path fill="currentColor" d="M19 13v6H5v-6H3v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6h-2zm-6-.83 2.59-2.58L17 11l-5 5-5-5 1.41-1.41L11 12.17V3h2v9.17z" transform="rotate(180 12 12)"/></svg>
+            <strong>Drop an image here</strong>
+            <span>or click to browse · you can also paste (Ctrl+V)</span>
+          </div>
+        </label>
+        <div class="file-info hidden" id="fileInfo"></div>
+      </section>
+
+      <section class="card">
+        <h2><span class="step">2</span> Size</h2>
+        <div class="row two">
+          <label class="field">
+            <span>Maps wide</span>
+            <input type="number" id="mapsX" min="1" max="20" value="1">
+          </label>
+          <label class="field">
+            <span>Maps tall</span>
+            <input type="number" id="mapsY" min="1" max="20" value="1">
+          </label>
+        </div>
+        <p class="hint" id="sizeHint">128 × 128 pixels · 1 map</p>
+        <button type="button" class="btn small ghost" id="autoAspect">Match image aspect ratio</button>
+
+        <div class="advanced-only sub">
+          <label class="field">
+            <span>Fit mode</span>
+            <select id="fitMode">
+              <option value="cover">Crop to fill (keeps aspect ratio)</option>
+              <option value="contain">Fit inside (adds borders)</option>
+              <option value="stretch">Stretch</option>
+            </select>
+          </label>
+          <div class="row two" id="cropPosRow">
+            <label class="field">
+              <span>Crop horizontal</span>
+              <input type="range" id="cropX" min="0" max="100" value="50">
+            </label>
+            <label class="field">
+              <span>Crop vertical</span>
+              <input type="range" id="cropY" min="0" max="100" value="50">
+            </label>
+          </div>
+          <label class="field">
+            <span>Resampling</span>
+            <select id="resample">
+              <option value="high">Smooth (high quality)</option>
+              <option value="low">Smooth (fast)</option>
+              <option value="pixel">Nearest neighbour (pixel art)</option>
+            </select>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="customSize">
+            <span>Custom pixel size (not a multiple of 128)</span>
+          </label>
+          <div class="row two hidden" id="customSizeRow">
+            <label class="field">
+              <span>Width (px)</span>
+              <input type="number" id="pxW" min="1" max="2560" value="128">
+            </label>
+            <label class="field">
+              <span>Height (px)</span>
+              <input type="number" id="pxH" min="1" max="2560" value="128">
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="step">3</span> Block palette</h2>
+        <label class="field">
+          <span>Template</span>
+          <select id="template"></select>
+        </label>
+        <p class="hint" id="templateDesc"></p>
+        <div class="row two">
+          <label class="field">
+            <span>Minecraft version</span>
+            <select id="version"></select>
+          </label>
+          <div class="field">
+            <span>&nbsp;</span>
+            <button type="button" class="btn ghost" id="editPalette">Edit palette…</button>
+          </div>
+        </div>
+        <p class="hint" id="paletteHint"></p>
+      </section>
+
+      <section class="card">
+        <h2><span class="step">4</span> Build style</h2>
+        <div class="choice-grid" id="buildStyle">
+          <label class="choice">
+            <input type="radio" name="buildStyle" value="flat" checked>
+            <div>
+              <strong>Flat</strong>
+              <span>All blocks on one layer. Easiest to build, fewer colors.</span>
+            </div>
+          </label>
+          <label class="choice">
+            <input type="radio" name="buildStyle" value="staircase">
+            <div>
+              <strong>3D Staircase</strong>
+              <span>Blocks at different heights for 3× more shades. Best quality.</span>
+            </div>
+          </label>
+          <label class="choice advanced-only">
+            <input type="radio" name="buildStyle" value="mapfile">
+            <div>
+              <strong>Map file only</strong>
+              <span>All 4 shades, incl. unobtainable. Exports map_#.dat only.</span>
+            </div>
+          </label>
+        </div>
+        <div class="advanced-only sub" id="staircaseOpts">
+          <label class="field">
+            <span>Staircase method</span>
+            <select id="stairMethod">
+              <option value="valley">Valley (lowest possible height)</option>
+              <option value="classic">Classic (simple steps)</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="step">5</span> Colors &amp; dithering</h2>
+        <label class="field">
+          <span>Dithering</span>
+          <select id="dither">
+            <option value="none">None (solid areas)</option>
+            <option value="floyd-steinberg" selected>Floyd–Steinberg (recommended)</option>
+            <option value="atkinson">Atkinson (high contrast)</option>
+            <option value="jarvis-judice-ninke">Jarvis–Judice–Ninke (smooth)</option>
+            <option value="stucki">Stucki</option>
+            <option value="burkes">Burkes</option>
+            <option value="sierra">Sierra</option>
+            <option value="sierra-two-row">Sierra two-row</option>
+            <option value="sierra-lite">Sierra Lite</option>
+            <option value="false-floyd-steinberg">False Floyd–Steinberg</option>
+            <option value="bayer-2">Ordered (Bayer 2×2)</option>
+            <option value="bayer-4">Ordered (Bayer 4×4)</option>
+            <option value="bayer-8">Ordered (Bayer 8×8)</option>
+            <option value="noise">Random noise</option>
+          </select>
+        </label>
+        <div class="advanced-only sub">
+          <label class="field">
+            <span>Dither strength <output id="ditherStrengthOut">100%</output></span>
+            <input type="range" id="ditherStrength" min="0" max="100" value="100">
+          </label>
+          <label class="check">
+            <input type="checkbox" id="serpentine" checked>
+            <span>Serpentine scanning (reduces streaks)</span>
+          </label>
+          <label class="field">
+            <span>Color matching</span>
+            <select id="colorMethod">
+              <option value="lab">CIELAB (perceptual, recommended)</option>
+              <option value="ciede2000">CIEDE2000 (most accurate, slower)</option>
+              <option value="oklab">OKLab (perceptual)</option>
+              <option value="weighted">Weighted RGB</option>
+              <option value="rgb">Plain RGB (Euclidean)</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="card advanced-only">
+        <h2><span class="step">6</span> Image adjustments</h2>
+        <label class="field">
+          <span>Brightness <output data-for="brightness">0</output></span>
+          <input type="range" id="brightness" min="-100" max="100" value="0">
+        </label>
+        <label class="field">
+          <span>Contrast <output data-for="contrast">0</output></span>
+          <input type="range" id="contrast" min="-100" max="100" value="0">
+        </label>
+        <label class="field">
+          <span>Saturation <output data-for="saturation">0</output></span>
+          <input type="range" id="saturation" min="-100" max="100" value="0">
+        </label>
+        <label class="field">
+          <span>Gamma <output data-for="gamma">1.00</output></span>
+          <input type="range" id="gamma" min="0.2" max="3" step="0.05" value="1">
+        </label>
+        <label class="field">
+          <span>Hue shift <output data-for="hue">0°</output></span>
+          <input type="range" id="hue" min="-180" max="180" value="0">
+        </label>
+        <button type="button" class="btn small ghost" id="resetAdjust">Reset adjustments</button>
+      </section>
+
+      <section class="card advanced-only">
+        <h2><span class="step">7</span> Transparency</h2>
+        <label class="field">
+          <span>Transparent pixels</span>
+          <select id="transparency">
+            <option value="background">Fill with background color</option>
+            <option value="air">Leave empty (no block)</option>
+          </select>
+        </label>
+        <div class="row two">
+          <label class="field" id="bgColorField">
+            <span>Background color</span>
+            <input type="color" id="bgColor" value="#ffffff">
+          </label>
+          <label class="field" id="alphaField">
+            <span>Alpha threshold <output data-for="alphaThreshold">128</output></span>
+            <input type="range" id="alphaThreshold" min="1" max="255" value="128">
+          </label>
+        </div>
+      </section>
+
+      <section class="card advanced-only">
+        <h2><span class="step">8</span> Construction</h2>
+        <label class="field">
+          <span>Support blocks</span>
+          <select id="support">
+            <option value="needed">Only where needed (carpet, sand, powder …)</option>
+            <option value="all">Under every block</option>
+            <option value="none">None</option>
+          </select>
+        </label>
+        <div class="row two">
+          <label class="field">
+            <span>Support block</span>
+            <select id="supportBlock"></select>
+          </label>
+          <label class="field">
+            <span>Noobline block</span>
+            <select id="nooblineBlock"></select>
+          </label>
+        </div>
+        <p class="hint">The noobline is an extra row of blocks on the north side. It makes the first image row show the correct shade.</p>
+      </section>
+
+      <section class="card export-card">
+        <h2><span class="step" id="exportStep">6</span> Export</h2>
+        <label class="field">
+          <span>Name</span>
+          <input type="text" id="artName" value="mapart" maxlength="64" spellcheck="false">
+        </label>
+        <label class="check advanced-only">
+          <input type="checkbox" id="splitMaps">
+          <span>One file per map (downloaded as .zip)</span>
+        </label>
+        <div class="advanced-only row two">
+          <label class="field">
+            <span>First map ID (map files)</span>
+            <input type="number" id="mapIdStart" min="0" value="0">
+          </label>
+          <label class="field">
+            <span>Author</span>
+            <input type="text" id="author" value="" maxlength="48" placeholder="Your name" spellcheck="false">
+          </label>
+        </div>
+        <div class="export-buttons" id="exportButtons">
+          <button type="button" class="btn primary" data-export="litematic" disabled>
+            <strong>.litematic</strong><span>Litematica mod</span>
+          </button>
+          <button type="button" class="btn primary" data-export="schem" disabled>
+            <strong>.schem</strong><span>WorldEdit / FAWE</span>
+          </button>
+          <button type="button" class="btn" data-export="nbt" disabled>
+            <strong>.nbt</strong><span>Structure block</span>
+          </button>
+          <button type="button" class="btn" data-export="dat" disabled>
+            <strong>map_#.dat</strong><span>Map file (world/data)</span>
+          </button>
+          <button type="button" class="btn" data-export="png" disabled>
+            <strong>.png</strong><span>Preview image</span>
+          </button>
+          <button type="button" class="btn" data-export="csv" disabled>
+            <strong>.csv</strong><span>Material list</span>
+          </button>
+        </div>
+        <p class="hint" id="exportHint"></p>
+      </section>
+
+      <footer class="credits">
+        Everything runs locally in your browser – your images are never uploaded.<br>
+        Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
+      </footer>
+    </aside>
+
+    <!-- ================= PREVIEW ================= -->
+    <section class="workspace">
+      <div class="toolbar">
+        <div class="tool-group">
+          <button type="button" class="icon-btn" id="zoomOut" title="Zoom out">−</button>
+          <span class="zoom-label" id="zoomLabel">100%</span>
+          <button type="button" class="icon-btn" id="zoomIn" title="Zoom in">+</button>
+          <button type="button" class="btn small ghost" id="zoomFit">Fit</button>
+          <button type="button" class="btn small ghost" id="zoom1">1:1</button>
+        </div>
+        <div class="tool-group">
+          <div class="segmented small" role="radiogroup" aria-label="View">
+            <button type="button" class="active" data-view="map">Map art</button>
+            <button type="button" data-view="original">Original</button>
+            <button type="button" data-view="split">Compare</button>
+          </div>
+          <label class="check inline"><input type="checkbox" id="showGrid" checked><span>Map grid</span></label>
+        </div>
+      </div>
+
+      <div class="viewport" id="viewport">
+        <div class="empty-state" id="emptyState">
+          <div class="empty-art" aria-hidden="true"></div>
+          <h3>Start by choosing an image</h3>
+          <p>Pick a template, choose flat or 3D staircase, and download a schematic for Litematica or WorldEdit.</p>
+          <button type="button" class="btn primary" id="emptyPick">Choose image</button>
+          <button type="button" class="btn ghost" id="emptyDemo">Try a demo image</button>
+        </div>
+        <div class="stage hidden" id="stage">
+          <canvas id="previewCanvas"></canvas>
+          <canvas id="originalCanvas" class="hidden"></canvas>
+          <div class="grid-overlay" id="gridOverlay"></div>
+          <div class="compare-handle hidden" id="compareHandle"></div>
+        </div>
+        <div class="busy hidden" id="busy"><div class="spinner"></div><span id="busyText">Converting…</span><div class="progress"><div id="progressBar"></div></div></div>
+        <div class="tooltip hidden" id="tooltip"></div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="bottom-panel">
+        <div class="tabs">
+          <button type="button" class="tab active" data-tab="materials">Materials</button>
+          <button type="button" class="tab" data-tab="colors">Colors used</button>
+          <button type="button" class="tab" data-tab="placement">Placement helper</button>
+        </div>
+        <div class="tab-body" id="tab-materials"><p class="muted">Load an image to see the material list.</p></div>
+        <div class="tab-body hidden" id="tab-colors"><p class="muted">Load an image to see which colors are used.</p></div>
+        <div class="tab-body hidden" id="tab-placement">
+          <p>Map art must line up with the Minecraft map grid. Enter any coordinate inside the area where you want to build:</p>
+          <div class="row three">
+            <label class="field"><span>Your X</span><input type="number" id="posX" value="0"></label>
+            <label class="field"><span>Your Z</span><input type="number" id="posZ" value="0"></label>
+            <label class="field"><span>Build Y level</span><input type="number" id="posY" value="64"></label>
+          </div>
+          <div id="placementOut" class="placement-out"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= PALETTE EDITOR ================= -->
+  <dialog id="paletteDialog" class="dialog">
+    <form method="dialog" class="dialog-inner">
+      <header class="dialog-head">
+        <h2>Palette editor</h2>
+        <button type="submit" class="icon-btn" aria-label="Close">×</button>
+      </header>
+      <div class="dialog-tools">
+        <input type="search" id="paletteSearch" placeholder="Search colors or blocks…">
+        <button type="button" class="btn small ghost" id="palAll">Enable all</button>
+        <button type="button" class="btn small ghost" id="palNone">Disable all</button>
+        <button type="button" class="btn small ghost" id="palReset">Reset to template</button>
+      </div>
+      <p class="hint">Turn colors on or off and choose which block is used for each color. Changes switch the template to “Custom”.</p>
+      <div class="palette-list" id="paletteList"></div>
+      <footer class="dialog-foot">
+        <span class="muted" id="paletteCount"></span>
+        <button type="submit" class="btn primary">Done</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ================= HELP ================= -->
+  <dialog id="helpDialog" class="dialog">
+    <form method="dialog" class="dialog-inner help">
+      <header class="dialog-head">
+        <h2>How to build your map art</h2>
+        <button type="submit" class="icon-btn" aria-label="Close">×</button>
+      </header>
+      <div class="help-body">
+        <h3>1. Find a map area</h3>
+        <p>Minecraft maps cover fixed 128 × 128 areas. Their corners are at X and Z = −64 + 128 × n (for example −64, 64, 192 …). Use the <em>Placement helper</em> tab below the preview to calculate the exact coordinates.</p>
+        <h3>2. Place the schematic</h3>
+        <p>Every schematic has one extra row on the <strong>north</strong> side (the “noobline”). That row must sit just <em>outside</em> the map area, so the image itself starts exactly on the map’s north-west corner.</p>
+        <ul>
+          <li><strong>Litematica (.litematic)</strong> – put the file in <code>.minecraft/schematics</code>, load it and move the placement origin to the coordinates shown by the placement helper. Use the material list and “easy place” to build it in survival.</li>
+          <li><strong>WorldEdit (.schem)</strong> – put the file in <code>config/worldedit/schematics</code> (or <code>plugins/WorldEdit/schematics</code> on a server), run <code>//schem load &lt;name&gt;</code>, stand on the placement coordinates and run <code>//paste -a</code>. The schematic is not rotated, so do not change direction.</li>
+          <li><strong>Structure (.nbt)</strong> – put the file in <code>&lt;world&gt;/generated/minecraft/structures</code> and load it with a structure block. Vanilla structure blocks only load up to 48 × 48 × 48; larger files need a mod or <code>/place template</code> (1.19+).</li>
+        </ul>
+        <h3>3. Lock the map</h3>
+        <p>Stand inside the area holding an empty map and use it. Lock it with a glass pane in a cartography table, then copy it as many times as you like.</p>
+        <h3>Map files (map_#.dat)</h3>
+        <p>No building required: copy the files into <code>&lt;world&gt;/data/</code> while the world is closed (back up first – this overwrites maps with the same ID). Then run <code>/give @s filled_map[map_id=0]</code> (1.20.5+) or <code>/give @s filled_map{map:0}</code> (older versions), using your map IDs.</p>
+        <h3>Flat vs. 3D staircase</h3>
+        <p>A block on a map gets darker or brighter depending on whether it is lower or higher than the block north of it. Flat builds use only the middle shade. Staircase builds use all three buildable shades, giving 3× as many colors, but they need more height and are harder to build.</p>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="js/palette.js"></script>
+  <script src="js/nbt.js"></script>
+  <script src="js/converter.js"></script>
+  <script src="js/exporters.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
