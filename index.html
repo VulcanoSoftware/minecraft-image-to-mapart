@@ -369,12 +369,27 @@
         <div class="tab-body" id="tab-materials"><p class="muted">Load an image to see the material list.</p></div>
         <div class="tab-body hidden" id="tab-colors"><p class="muted">Load an image to see which colors are used.</p></div>
         <div class="tab-body hidden" id="tab-placement">
-          <p>Map art must line up with the Minecraft map grid. Enter any coordinate inside the area where you want to build:</p>
-          <div class="row three">
+          <p>Map art must line up with the Minecraft map grid. Tell the helper where you want to build (or where your schematic already is):</p>
+          <div class="segmented small place-mode" role="radiogroup" aria-label="Position input">
+            <button type="button" data-place-mode="point" class="active">One coordinate inside the area</button>
+            <button type="button" data-place-mode="corners">Two corners of my build</button>
+          </div>
+          <div class="row three" id="placePointRow">
             <label class="field"><span>Your X</span><input type="number" id="posX" value="0"></label>
             <label class="field"><span>Your Z</span><input type="number" id="posZ" value="0"></label>
             <label class="field"><span>Build Y level</span><input type="number" id="posY" value="64"></label>
           </div>
+          <div id="placeCornersRow" class="hidden">
+            <div class="row corners">
+              <label class="field"><span>Corner 1 X</span><input type="number" id="c1x" value="-64"></label>
+              <label class="field"><span>Corner 1 Z</span><input type="number" id="c1z" value="-64"></label>
+              <label class="field"><span>Corner 2 X</span><input type="number" id="c2x" value="63"></label>
+              <label class="field"><span>Corner 2 Z</span><input type="number" id="c2z" value="63"></label>
+              <label class="field"><span>Build Y level</span><input type="number" id="posY2" value="64"></label>
+            </div>
+            <p class="hint">Enter two opposite corners of the image area (for example the north-west and south-east corner blocks). The noobline row may be included or left out.</p>
+          </div>
+          <div id="placeCheck"></div>
           <div id="placementOut" class="placement-out"></div>
         </div>
       </div>
