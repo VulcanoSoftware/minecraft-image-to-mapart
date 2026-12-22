@@ -658,7 +658,9 @@
     // Table with all four corners of every map.
     html.push('<div class="place-table-wrap"><table class="mat place-table"><thead><tr><th>Map</th>' +
       '<th>North-west corner</th><th>North-east corner</th><th>South-west corner</th><th>South-east corner</th>' +
-      '<th>Center</th>' + (split ? '<th>Schematic origin</th>' : '') + '<th></th></tr></thead><tbody>');
+      '<th>Center</th>' + (split ? '<th>Schematic origin</th>' : '') + '<th></th><th title="Tick off maps you have made">Done</th></tr></thead><tbody>');
+    const gridKey = g.cols + 'x' + g.rows;
+    if (mapDone.key !== gridKey) { mapDone.key = gridKey; mapDone.set = {}; }
     const lines = [];
     for (let r = 0; r < g.rows; r++) {
       for (let c = 0; c < g.cols; c++) {
@@ -670,7 +672,9 @@
           '<td>' + coord(x, z + 127) + '</td><td>' + coord(x + 127, z + 127) + '</td>' +
           '<td>' + coord(x + 64, z + 64) + '</td>' +
           (split ? '<td><code>' + origin + '</code></td>' : '') +
-          '<td><button type="button" class="btn small ghost copy-row" data-copy="' + r + ',' + c + '">Copy</button></td></tr>');
+          '<td><button type="button" class="btn small ghost copy-row" data-copy="' + r + ',' + c + '">Copy</button></td>' +
+          '<td><input type="checkbox" class="map-done" data-done="' + r + ',' + c + '"' + (mapDone.set[r + ',' + c] ? ' checked' : '') +
+          ' aria-label="' + label + ' done"></td></tr>');
         lines.push(label + ': NW ' + x + ' ' + z + ' | NE ' + (x + 127) + ' ' + z + ' | SW ' + x + ' ' + (z + 127) +
           ' | SE ' + (x + 127) + ' ' + (z + 127) + ' | center ' + (x + 64) + ' ' + (z + 64) + (split ? ' | origin ' + origin : ''));
       }
@@ -678,15 +682,97 @@
     html.push('</tbody></table></div>');
     html.push('<div class="place-actions"><button type="button" class="btn small" id="copyAllCorners">Copy all coordinates</button></div>');
 
-    if (buildable) {
-      if (split) {
-        html.push('<p class="hint warn">With one file per map, the noobline of a map overlaps the last row of the map above it. Build each map in its own map area (not directly adjacent) or turn off “One file per map”.</p>');
-      }
-      html.push('<p class="hint">The noobline row lies one block north of the map area (Z ' + (cz - 1) + ' for the top row). ' +
-        'Stand at a map’s center with an empty map to create it. With WorldEdit, stand exactly on the schematic origin and use <code>//paste -a</code>.</p>');
-    }
+    html.push(placementGuide(cx, cz, g, buildable, split));
     out.innerHTML = html.join('');
     out._lines = lines;
+  }
+
+  const mapDone = { key: '', set: {} };
+
+  function placementGuide(cx, cz, g, buildable, split) {
+    const n = g.cols * g.rows;
+    const multi = n > 1;
+    const v = version();
+    const newGive = v.minor >= 20.5;
+    const c = function (t) { return '<code>' + t + '</code>'; };
+    const origin = 'X ' + cx + ', Y ' + S.posY + ', Z ' + (cz - 1);
+    const steps = [];
+    const h = [];
+    h.push('<details class="place-guide" open><summary>Step-by-step: how to make ' + (multi ? 'the ' + n + ' maps' : 'the map') + '</summary>');
+
+    if (!buildable) {
+      // Map file only mode.
+      steps.push('<b>Close the world</b> (or stop the server) and make a backup.');
+      steps.push('Copy the exported ' + c('map_#.dat') + ' files into ' + c('&lt;world&gt;/data/') + '. Files with the same map ID are overwritten, so pick a “First map ID” that is not in use yet.');
+      let cmds = '<table class="mat place-cmds"><tbody>';
+      let id = S.mapIdStart;
+      for (let r = 0; r < g.rows; r++) {
+        for (let col = 0; col < g.cols; col++) {
+          const cmd = newGive ? '/give @s minecraft:filled_map[minecraft:map_id=' + id + ']' : '/give @s minecraft:filled_map{map:' + id + '}';
+          cmds += '<tr><td><b>Map ' + (r + 1) + '-' + (col + 1) + '</b></td><td>' + c(cmd) + '</td></tr>';
+          id++;
+        }
+      }
+      cmds += '</tbody></table>';
+      steps.push('Open the world and get the maps with these commands (cheats must be enabled):' + cmds);
+      steps.push(hangStep(g, multi));
+      h.push('<ol class="place-steps">' + steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol></details>');
+      return h.join('');
+    }
+
+    // 1. Build
+    if (split) {
+      steps.push('<b>Build one map at a time in the same map area.</b> Your exported zip has one file per map. Paste the file of <b>Map 1-1</b> with its origin at ' + c(origin) +
+        '. After you have made and locked that map (steps below), clear the area and paste the next file at the <em>same</em> origin. Repeat for every map.' +
+        '<div class="hint warn">Do not build the separate files directly next to each other: the noobline of a map would overlap the last row of the map above it. If you want to build everything side by side, turn off “One file per map” and use a single file instead.</div>');
+    } else {
+      steps.push('<b>Build the whole painting at once.</b> Place the schematic with its origin (lowest north-west corner) at ' + c(origin) + '. ' +
+        'Litematica: load the schematic and set the placement origin to these coordinates. WorldEdit: stand exactly on this block and run ' + c('//paste -a') + '. ' +
+        (multi ? 'One schematic covers all ' + n + ' map areas (' + g.cols + ' going east, ' + g.rows + ' going south). ' : '') +
+        'The extra row at ' + c('Z ' + (cz - 1)) + ' is the noobline: it must stay in place, otherwise the top row of the map gets the wrong shade.');
+    }
+
+    // 2. Empty maps
+    steps.push('<b>Prepare ' + (split ? 'an empty map for each file' : n + ' empty map' + (n > 1 ? 's' : '')) + '.</b> Craft them from 8 paper around a compass in a crafting table, or 1 paper + 1 compass in a cartography table. ' +
+      'Never zoom them out in a cartography table – map art needs the closest zoom level (1:1, one block per pixel). ' +
+      'Optional: rename them in an anvil (' + c('Map 1-1') + ', ' + c('Map 1-2') + ' …) so you do not mix them up.');
+
+    // 3. Create each map
+    let walk;
+    if (split) {
+      walk = 'Walk to the center of the map area at ' + c('X ' + (cx + 64) + ', Z ' + (cz + 64)) + ' and use (right-click) an empty map. Do this once for every file, after pasting it.';
+    } else if (multi) {
+      walk = 'For <b>each</b> map, walk to its center (the “Center” column above – e.g. Map 1-1 is at ' + c('X ' + (cx + 64) + ', Z ' + (cz + 64)) +
+        ') and use (right-click) a new empty map there. Use one empty map per area – each map only shows the 128 × 128 area it was created in. ' +
+        'Tick “Done” in the table above when a map is finished, so you know which ones are left.';
+    } else {
+      walk = 'Walk to the center of the map area at ' + c('X ' + (cx + 64) + ', Z ' + (cz + 64)) + ' and use (right-click) the empty map.';
+    }
+    steps.push('<b>Create the map' + (multi ? 's' : '') + '.</b> ' + walk +
+      '<div class="hint">Any spot inside the area gives the same map, but the center is safest: from there the whole area is in range. Keep the map in your hand until every pixel is drawn – parts that are not loaded stay empty, so walk around a bit if a corner is missing. Use a render distance of at least 8 chunks.</div>');
+
+    // 4. Lock
+    steps.push('<b>Lock ' + (multi ? 'each map' : 'the map') + '.</b> Put the filled map and a glass pane in a cartography table. A locked map never changes again, even if the build is removed or edited. Copy it with an empty map in the same table as often as you want.');
+
+    // 5. Hang
+    steps.push(hangStep(g, multi));
+    h.push('<ol class="place-steps">' + steps.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ol></details>');
+    return h.join('');
+  }
+
+  function hangStep(g, multi) {
+    if (!multi) {
+      return '<b>Display it.</b> Place an item frame on a wall and put the map in it. A map in a frame on a wall always shows north at the top.';
+    }
+    let wall = '<div class="place-wall" style="grid-template-columns:repeat(' + g.cols + ', minmax(0, 72px))">';
+    for (let r = 0; r < g.rows; r++) {
+      for (let col = 0; col < g.cols; col++) wall += '<span>' + (r + 1) + '-' + (col + 1) + '</span>';
+    }
+    wall += '</div>';
+    return '<b>Hang the maps on a wall.</b> Place a block of ' + g.cols + ' × ' + g.rows + ' item frames (' + g.cols + ' wide, ' + g.rows + ' high). ' +
+      'Seen from the front, put <b>Map 1-1 in the top-left frame</b>, then fill each row from left to right:' + wall +
+      '<div class="hint">This works on any wall: maps in wall frames always show north at the top, so the layout is the same as the preview. ' +
+      'On a floor or ceiling the maps follow the direction you are facing – right-click a frame to rotate a map. Tip: glow item frames make the art light up in the dark.</div>';
   }
 
   function copyText(text) {
@@ -1175,6 +1261,10 @@
         const g = result ? mapGrid(result.w, result.h) : mapGrid(targetSize().w, targetSize().h);
         copyText((placeOut._lines || [])[p[0] * g.cols + p[1]] || '');
       }
+    });
+    placeOut.addEventListener('change', function (e) {
+      const t = e.target;
+      if (t.classList.contains('map-done')) mapDone.set[t.getAttribute('data-done')] = t.checked;
     });
     placeOut.addEventListener('mouseover', function (e) {
       const el = e.target.closest('[data-map]');
