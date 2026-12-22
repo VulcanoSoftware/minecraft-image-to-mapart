@@ -223,15 +223,33 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .stats .warn { color: var(--warn); }
 
 /* ---------- Bottom panel ---------- */
-.bottom-panel { height: 270px; display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
-.tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+.bottom-panel { height: 270px; display: flex; flex-direction: column; background: var(--panel); min-height: 0; position: relative; flex-shrink: 0; }
+.bottom-panel.collapsed .tab-body { display: none; }
+.panel-resizer {
+  position: absolute; left: 0; right: 0; top: -5px; height: 10px; cursor: ns-resize; z-index: 6; touch-action: none;
+}
+.panel-resizer::after {
+  content: ""; position: absolute; left: 50%; top: 3px; width: 46px; height: 4px; margin-left: -23px;
+  border-radius: 2px; background: #4a5569; transition: background .15s, width .15s;
+}
+.panel-resizer:hover::after, .panel-resizer:focus-visible::after, .panel-resizer.dragging::after { background: var(--accent); width: 70px; margin-left: -35px; }
+.panel-resizer:focus-visible { outline: none; }
+body.resizing-panel, body.resizing-panel * { cursor: ns-resize !important; user-select: none !important; }
+.tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); align-items: center; }
+.panel-size-btns { margin-left: auto; display: flex; gap: 4px; }
+.icon-btn.small { width: 26px; height: 26px; font-size: 14px; border-radius: 6px; }
 .tab {
   appearance: none; background: none; border: 0; color: var(--muted); font: inherit; font-weight: 600;
   padding: 9px 12px; cursor: pointer; border-bottom: 2px solid transparent;
 }
 .tab.active { color: var(--text); border-bottom-color: var(--accent); }
 .tab-body { flex: 1; overflow: auto; padding: 10px 14px; }
-@media (max-width: 900px) { .bottom-panel { height: auto; max-height: none; } .tab-body { max-height: 420px; } }
+@media (max-width: 900px) {
+  .bottom-panel { height: auto !important; max-height: none; }
+  .tab-body { max-height: 420px; }
+  .panel-resizer, .panel-size-btns { display: none; }
+  .bottom-panel.collapsed .tab-body { display: block; }
+}
 
 table.mat { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.mat th, table.mat td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }

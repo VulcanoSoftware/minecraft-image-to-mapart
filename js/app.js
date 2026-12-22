@@ -27,6 +27,7 @@
     showGrid: true, posX: 0, posZ: 0, posY: 64, posY2: 64,
     placeMode: 'point', c1x: -64, c1z: -64, c2x: 63, c2z: 63,
     customPalette: null,
+    panelHeight: 270,
   };
 
   let S = Object.assign({}, DEFAULTS);
@@ -1385,7 +1386,80 @@
       btn.addEventListener('click', function () { exportAs(btn.getAttribute('data-export')); });
     });
 
-    window.addEventListener('resize', function () { if (result && zoom === 0) zoomFit(); });
+    window.addEventListener('resize', function () { setPanelHeight(S.panelHeight, false); if (result && zoom === 0) zoomFit(); });
+    bindPanelResize();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Resizable bottom panel
+  // ---------------------------------------------------------------------------
+  const PANEL_DEFAULT = 270, PANEL_MIN = 42, VIEWPORT_MIN = 120;
+
+  function panelMax() {
+    const ws = document.querySelector('.workspace');
+    const fixed = document.querySelector('.toolbar').offsetHeight + $('stats').offsetHeight;
+    return Math.max(PANEL_MIN, ws.clientHeight - fixed - VIEWPORT_MIN);
+  }
+
+  function setPanelHeight(h, persist) {
+    const panel = $('bottomPanel');
+    const max = panelMax();
+    h = Math.round(Math.max(PANEL_MIN, Math.min(max, h || PANEL_DEFAULT)));
+    panel.style.height = h + 'px';
+    panel.classList.toggle('collapsed', h <= PANEL_MIN + 8);
+    $('panelResizer').setAttribute('aria-valuenow', h);
+    $('panelMax').textContent = h >= max - 2 ? '⤡' : '⤢';
+    $('panelMax').title = h >= max - 2 ? 'Restore panel size' : 'Maximize panel';
+    if (persist !== false) { S.panelHeight = h; save(); }
+  }
+
+  function bindPanelResize() {
+    const handle = $('panelResizer');
+    const panel = $('bottomPanel');
+    let startY = 0, startH = 0, dragging = false, beforeMax = PANEL_DEFAULT;
+
+    handle.addEventListener('pointerdown', function (e) {
+      dragging = true;
+      startY = e.clientY;
+      startH = panel.offsetHeight;
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add('dragging');
+      document.body.classList.add('resizing-panel');
+      e.preventDefault();
+    });
+    handle.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      setPanelHeight(startH + (startY - e.clientY), false);
+    });
+    const end = function () {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('dragging');
+      document.body.classList.remove('resizing-panel');
+      setPanelHeight(panel.offsetHeight);
+      if (result && zoom === 0) zoomFit();
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('dblclick', function () { setPanelHeight(PANEL_DEFAULT); });
+    handle.addEventListener('keydown', function (e) {
+      const step = e.shiftKey ? 100 : 20;
+      if (e.key === 'ArrowUp') { setPanelHeight(panel.offsetHeight + step); e.preventDefault(); }
+      else if (e.key === 'ArrowDown') { setPanelHeight(panel.offsetHeight - step); e.preventDefault(); }
+      else if (e.key === 'Home') { setPanelHeight(panelMax()); e.preventDefault(); }
+      else if (e.key === 'End') { setPanelHeight(PANEL_MIN); e.preventDefault(); }
+    });
+    $('panelBigger').addEventListener('click', function () { setPanelHeight(panel.offsetHeight + 120); });
+    $('panelSmaller').addEventListener('click', function () { setPanelHeight(panel.offsetHeight - 120); });
+    $('panelMax').addEventListener('click', function () {
+      const max = panelMax();
+      if (panel.offsetHeight >= max - 2) setPanelHeight(beforeMax);
+      else { beforeMax = panel.offsetHeight; setPanelHeight(max); }
+    });
+    // Clicking a tab while collapsed opens the panel again.
+    document.querySelectorAll('.tab').forEach(function (t) {
+      t.addEventListener('click', function () { if (panel.classList.contains('collapsed')) setPanelHeight(PANEL_DEFAULT); });
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -1399,5 +1473,6 @@
   updateUIState();
   bind();
   setPlaceMode(S.placeMode === 'corners' ? 'corners' : 'point');
+  setPanelHeight(S.panelHeight, false);
   renderPlacement();
 })();

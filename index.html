@@ -360,11 +360,17 @@
 
       <div class="stats" id="stats"></div>
 
-      <div class="bottom-panel">
+      <div class="bottom-panel" id="bottomPanel">
+        <div class="panel-resizer" id="panelResizer" role="separator" aria-orientation="horizontal" aria-label="Resize panel" tabindex="0" title="Drag to resize · double-click to reset"></div>
         <div class="tabs">
           <button type="button" class="tab active" data-tab="materials">Materials</button>
           <button type="button" class="tab" data-tab="colors">Colors used</button>
           <button type="button" class="tab" data-tab="placement">Placement helper</button>
+          <div class="panel-size-btns">
+            <button type="button" class="icon-btn small" id="panelSmaller" title="Make panel smaller" aria-label="Make panel smaller">▾</button>
+            <button type="button" class="icon-btn small" id="panelBigger" title="Make panel bigger" aria-label="Make panel bigger">▴</button>
+            <button type="button" class="icon-btn small" id="panelMax" title="Maximize panel" aria-label="Maximize panel">⤢</button>
+          </div>
         </div>
         <div class="tab-body" id="tab-materials"><p class="muted">Load an image to see the material list.</p></div>
         <div class="tab-body hidden" id="tab-colors"><p class="muted">Load an image to see which colors are used.</p></div>
