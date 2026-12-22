@@ -303,3 +303,18 @@ table.mat .sw { display: inline-block; width: 14px; height: 14px; border-radius:
   box-shadow: var(--shadow); max-width: 90vw;
 }
 .toast.error { border-color: var(--danger); }
+
+/* ---------- Placement guide ---------- */
+.place-guide { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.place-guide summary { cursor: pointer; padding: 10px 14px; font-weight: 700; color: var(--accent); }
+.place-steps { margin: 0; padding: 0 18px 14px 36px; display: grid; gap: 10px; }
+.place-steps li { color: #cdd4e0; line-height: 1.55; }
+.place-steps li::marker { color: var(--accent); font-weight: 700; }
+.place-steps .hint { margin: 6px 0 0; }
+.place-wall { display: grid; gap: 4px; margin: 8px 0; }
+.place-wall span {
+  aspect-ratio: 1; display: grid; place-items: center; background: #6b4a2b; border: 3px solid #8a6238;
+  border-radius: 3px; color: #fff; font-weight: 700; font-size: 12px; text-shadow: 0 1px 2px #000;
+}
+.place-cmds { margin-top: 6px; }
+.place-table input.map-done { accent-color: var(--accent); width: 16px; height: 16px; }
