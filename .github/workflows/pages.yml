@@ -10,21 +10,39 @@ permissions:
   pages: write
   id-token: write
 
+# Only one deployment at a time; a newer push replaces a queued one,
+# but a running deployment is allowed to finish.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  # Build and upload the site in a separate job. The deploy job only starts
+  # after this job has finished, so the uploaded artifact is fully available
+  # when deploy-pages looks for it (avoids "No artifacts named github-pages").
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/configure-pages@v5
+
+      - name: Collect site files
+        run: |
+          mkdir -p _site
+          cp -r index.html css js _site/
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: .
       - id: deployment
         uses: actions/deploy-pages@v4
