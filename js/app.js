@@ -24,7 +24,8 @@
     transparency: 'background', bgColor: '#ffffff', alphaThreshold: 128,
     support: 'needed', supportBlock: 'minecraft:cobblestone', nooblineBlock: 'minecraft:cobblestone',
     artName: 'mapart', splitMaps: false, mapIdStart: 0, author: '',
-    showGrid: true, posX: 0, posZ: 0, posY: 64,
+    showGrid: true, posX: 0, posZ: 0, posY: 64, posY2: 64,
+    placeMode: 'point', c1x: -64, c1z: -64, c2x: 63, c2z: 63,
     customPalette: null,
   };
 
@@ -183,7 +184,8 @@
     ['support', 'str', 'build'], ['supportBlock', 'str', 'build'], ['nooblineBlock', 'str', 'build'],
     ['artName', 'str', 'none'], ['splitMaps', 'bool', 'build'], ['mapIdStart', 'int', 'none'], ['author', 'str', 'none'],
     ['showGrid', 'bool', 'view'],
-    ['posX', 'int', 'placement'], ['posZ', 'int', 'placement'], ['posY', 'int', 'placement'],
+    ['posX', 'int', 'placement'], ['posZ', 'int', 'placement'], ['posY', 'int', 'placement'], ['posY2', 'int', 'placement'],
+    ['c1x', 'int', 'placement'], ['c1z', 'int', 'placement'], ['c2x', 'int', 'placement'], ['c2z', 'int', 'placement'],
   ];
 
   function readInput(el, type) {
@@ -621,9 +623,10 @@
 
   function renderPlacement() {
     const out = $('placementOut');
-    const cx = Math.floor((S.posX + 64) / 128) * 128 - 64;
-    const cz = Math.floor((S.posZ + 64) / 128) * 128 - 64;
     const sz = result ? { w: result.w, h: result.h } : targetSize();
+    const place = placementOrigin(sz);
+    const cx = place.cx, cz = place.cz;
+    renderPlaceCheck(place);
     const g = mapGrid(sz.w, sz.h);
     const multi = g.cols * g.rows > 1;
     const buildable = !result || result.style !== 'mapfile';
@@ -658,7 +661,7 @@
     // Table with all four corners of every map.
     html.push('<div class="place-table-wrap"><table class="mat place-table"><thead><tr><th>Map</th>' +
       '<th>North-west corner</th><th>North-east corner</th><th>South-west corner</th><th>South-east corner</th>' +
-      '<th>Center</th>' + (split ? '<th>Schematic origin</th>' : '') + '<th></th><th title="Tick off maps you have made">Done</th></tr></thead><tbody>');
+      '<th>Stand here to make it</th>' + (split ? '<th>Schematic origin</th>' : '') + '<th></th><th title="Tick off maps you have made">Done</th></tr></thead><tbody>');
     const gridKey = g.cols + 'x' + g.rows;
     if (mapDone.key !== gridKey) { mapDone.key = gridKey; mapDone.set = {}; }
     const lines = [];
@@ -670,13 +673,13 @@
         html.push('<tr data-map="' + r + ',' + c + '"><td><b>' + label + '</b></td>' +
           '<td>' + coord(x, z) + '</td><td>' + coord(x + 127, z) + '</td>' +
           '<td>' + coord(x, z + 127) + '</td><td>' + coord(x + 127, z + 127) + '</td>' +
-          '<td>' + coord(x + 64, z + 64) + '</td>' +
+          '<td><code>' + standText(x, z) + '</code></td>' +
           (split ? '<td><code>' + origin + '</code></td>' : '') +
           '<td><button type="button" class="btn small ghost copy-row" data-copy="' + r + ',' + c + '">Copy</button></td>' +
           '<td><input type="checkbox" class="map-done" data-done="' + r + ',' + c + '"' + (mapDone.set[r + ',' + c] ? ' checked' : '') +
           ' aria-label="' + label + ' done"></td></tr>');
         lines.push(label + ': NW ' + x + ' ' + z + ' | NE ' + (x + 127) + ' ' + z + ' | SW ' + x + ' ' + (z + 127) +
-          ' | SE ' + (x + 127) + ' ' + (z + 127) + ' | center ' + (x + 64) + ' ' + (z + 64) + (split ? ' | origin ' + origin : ''));
+          ' | SE ' + (x + 127) + ' ' + (z + 127) + ' | stand at ' + standText(x, z) + (split ? ' | origin ' + origin : ''));
       }
     }
     html.push('</tbody></table></div>');
@@ -685,6 +688,94 @@
     html.push(placementGuide(cx, cz, g, buildable, split));
     out.innerHTML = html.join('');
     out._lines = lines;
+  }
+
+  function mod128(n) { return ((n % 128) + 128) % 128; }
+  function floorBorder(n) { return Math.floor((n + 64) / 128) * 128 - 64; }
+  function roundBorder(n) { return Math.round((n + 64) / 128) * 128 - 64; }
+
+  // Y level to stand on: just above the highest block of the build.
+  function standY() {
+    const height = lastMaterials ? lastMaterials.height : 1;
+    return S.posY + height;
+  }
+  function standText(x, z) { return 'X ' + (x + 64) + ', Y ' + standY() + ', Z ' + (z + 64); }
+  function tpCommand(x, z) { return '/tp @s ' + (x + 64) + '.5 ' + standY() + ' ' + (z + 64) + '.5'; }
+
+  /**
+   * Works out the north-west corner of the image area (cx, cz) from the
+   * placement inputs. In corner mode the corners are validated against the
+   * map grid and the painting size; on errors a corrected position is used.
+   */
+  function placementOrigin(sz) {
+    if (S.placeMode !== 'corners') {
+      return { cx: floorBorder(S.posX), cz: floorBorder(S.posZ), mode: 'point' };
+    }
+    const minX = Math.min(S.c1x, S.c2x), maxX = Math.max(S.c1x, S.c2x);
+    const minZ = Math.min(S.c1z, S.c2z), maxZ = Math.max(S.c1z, S.c2z);
+    const width = maxX - minX + 1, depth = maxZ - minZ + 1;
+    const W = sz.w, H = sz.h;
+    const g = mapGrid(W, H);
+    const alignedX = mod128(minX + 64) === 0;
+    const alignedZ = mod128(minZ + 64) === 0;
+    const alignedZNoob = mod128(minZ + 1 + 64) === 0;
+
+    if (width === W && alignedX) {
+      if (depth === H && alignedZ) return { cx: minX, cz: minZ, mode: 'corners', ok: true, noob: false };
+      if (depth === H + 1 && alignedZNoob) return { cx: minX, cz: minZ + 1, mode: 'corners', ok: true, noob: true };
+    }
+
+    // Something is wrong: describe it and suggest the nearest correct corners.
+    const problems = [];
+    const near = function (axis, v) {
+      const lo = floorBorder(v), hi = lo + 128;
+      return axis + ' ' + v + ' is not on a map border. The nearest map borders are ' + axis + ' ' + lo + ' and ' + axis + ' ' + hi + '.';
+    };
+    if (!alignedX) problems.push('The west side: ' + near('X', minX));
+    const zLooksLikeNoob = alignedZNoob && depth === H + 1;
+    if (!alignedZ && !zLooksLikeNoob) problems.push('The north side: ' + near('Z', minZ));
+    if (width !== W) problems.push('Your corners are ' + width + ' blocks wide (X), but this painting is ' + W + ' blocks wide (' + g.cols + ' map' + (g.cols > 1 ? 's' : '') + ').');
+    if (depth !== H && depth !== H + 1) problems.push('Your corners are ' + depth + ' blocks long (Z), but this painting is ' + H + ' blocks long (' + g.rows + ' map' + (g.rows > 1 ? 's' : '') + '), or ' + (H + 1) + ' including the noobline row.');
+    else if (depth === H + 1 && !alignedZNoob) problems.push('With the noobline row included (' + depth + ' blocks long), the north corner should be one block north of a map border.');
+    else if (depth === H && !alignedZ && alignedZNoob) problems.push('It looks like you included the noobline row but not the last image row.');
+
+    const sx = roundBorder(minX);
+    const sz2 = roundBorder(zLooksLikeNoob ? minZ + 1 : minZ);
+    return {
+      cx: sx, cz: sz2, mode: 'corners', ok: false, problems: problems,
+      suggest: { x1: sx, z1: sz2, x2: sx + W - 1, z2: sz2 + H - 1 },
+    };
+  }
+
+  function renderPlaceCheck(place) {
+    const box = $('placeCheck');
+    if (place.mode !== 'corners') { box.innerHTML = ''; return; }
+    const c = function (x, z) { return '<code>X ' + x + ', Z ' + z + '</code>'; };
+    const sz = result ? { w: result.w, h: result.h } : targetSize();
+    if (place.ok) {
+      box.innerHTML = '<div class="place-msg ok"><b>✓ These are valid map corners.</b> Your build covers ' + c(place.cx, place.cz) + ' → ' +
+        c(place.cx + sz.w - 1, place.cz + sz.h - 1) + (place.noob ? ' (you included the noobline row at Z ' + (place.cz - 1) + ').' : '. The noobline row goes at Z ' + (place.cz - 1) + '.') + '</div>';
+      return;
+    }
+    const s = place.suggest;
+    box.innerHTML = '<div class="place-msg error"><b>⚠ These are not correct map corner coordinates.</b><ul>' +
+      place.problems.map(function (p) { return '<li>' + escapeHtml(p) + '</li>'; }).join('') + '</ul>' +
+      '<div>The correct corners would be: north-west ' + c(s.x1, s.z1) + ' and south-east ' + c(s.x2, s.z2) +
+      ' (noobline row at Z ' + (s.z1 - 1) + ').</div>' +
+      '<div class="place-msg-actions"><button type="button" class="btn small primary" id="useSuggested">Use these corners</button>' +
+      '<span class="muted">The coordinates below already use the corrected position.</span></div></div>';
+    $('useSuggested').addEventListener('click', function () {
+      S.c1x = s.x1; S.c1z = s.z1; S.c2x = s.x2; S.c2z = s.z2;
+      ['c1x', 'c1z', 'c2x', 'c2z'].forEach(function (k) { $(k).value = S[k]; });
+      save(); renderPlacement();
+    });
+  }
+
+  function setPlaceMode(mode) {
+    S.placeMode = mode;
+    document.querySelectorAll('[data-place-mode]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-place-mode') === mode); });
+    $('placePointRow').classList.toggle('hidden', mode === 'corners');
+    $('placeCornersRow').classList.toggle('hidden', mode !== 'corners');
   }
 
   const mapDone = { key: '', set: {} };
@@ -739,17 +830,28 @@
 
     // 3. Create each map
     let walk;
+    const standRow = function (label, x, z) {
+      return '<tr><td><b>' + label + '</b></td><td>' + c(standText(x, z)) + '</td><td>' + c(tpCommand(x, z)) + '</td></tr>';
+    };
+    const standHead = '<table class="mat place-cmds"><thead><tr><th>Map</th><th>Stand exactly here</th><th>Or teleport (creative / cheats)</th></tr></thead><tbody>';
     if (split) {
-      walk = 'Walk to the center of the map area at ' + c('X ' + (cx + 64) + ', Z ' + (cz + 64)) + ' and use (right-click) an empty map. Do this once for every file, after pasting it.';
+      walk = 'After pasting a file, go and stand exactly at ' + c(standText(cx, cz)) + ' and use (right-click) a new empty map. ' +
+        'This is the same spot for every file, because every file is built in the same map area.' +
+        standHead + standRow('Every map', cx, cz) + '</tbody></table>';
     } else if (multi) {
-      walk = 'For <b>each</b> map, walk to its center (the “Center” column above – e.g. Map 1-1 is at ' + c('X ' + (cx + 64) + ', Z ' + (cz + 64)) +
-        ') and use (right-click) a new empty map there. Use one empty map per area – each map only shows the 128 × 128 area it was created in. ' +
-        'Tick “Done” in the table above when a map is finished, so you know which ones are left.';
+      let rowsHtml = '';
+      for (let r = 0; r < g.rows; r++) {
+        for (let col = 0; col < g.cols; col++) rowsHtml += standRow('Map ' + (r + 1) + '-' + (col + 1), cx + col * 128, cz + r * 128);
+      }
+      walk = 'For <b>each</b> map, go and stand exactly on its coordinate below and use (right-click) a <b>new</b> empty map there. ' +
+        'Each map only shows the 128 × 128 area it was created in, so use one empty map per spot. Tick “Done” in the table above when a map is finished.' +
+        standHead + rowsHtml + '</tbody></table>';
     } else {
-      walk = 'Walk to the center of the map area at ' + c('X ' + (cx + 64) + ', Z ' + (cz + 64)) + ' and use (right-click) the empty map.';
+      walk = 'Go and stand exactly at ' + c(standText(cx, cz)) + ' and use (right-click) the empty map.' +
+        standHead + standRow('Map', cx, cz) + '</tbody></table>';
     }
     steps.push('<b>Create the map' + (multi ? 's' : '') + '.</b> ' + walk +
-      '<div class="hint">Any spot inside the area gives the same map, but the center is safest: from there the whole area is in range. Keep the map in your hand until every pixel is drawn – parts that are not loaded stay empty, so walk around a bit if a corner is missing. Use a render distance of at least 8 chunks.</div>');
+      '<div class="hint">These spots are the exact centers of the map areas, on top of your build (Y ' + standY() + '). The X and Z matter, the height does not – you can also fly or stand on a pillar. Keep the map in your hand until every pixel is drawn; parts that are not loaded stay empty, so use a render distance of at least 8 chunks.</div>');
 
     // 4. Lock
     steps.push('<b>Lock ' + (multi ? 'each map' : 'the map') + '.</b> Put the filled map and a glass pane in a cartography table. A locked map never changes again, even if the build is removed or edited. Copy it with an empty map in the same table as often as you want.');
@@ -1113,6 +1215,8 @@
       const evt = el.type === 'range' || el.type === 'text' || el.type === 'number' ? 'input' : 'change';
       el.addEventListener(evt, function () {
         S[b[0]] = readInput(el, b[1]);
+        if (b[0] === 'posY2') { S.posY = S.posY2; $('posY').value = S.posY; }
+        if (b[0] === 'posY') { S.posY2 = S.posY; $('posY2').value = S.posY; }
         if (b[1] === 'int' && el.type === 'number') clampSettings();
         updateOutputs();
         save();
@@ -1252,6 +1356,9 @@
     });
     $('paletteDialog').addEventListener('close', function () { updateUIState(); });
 
+    document.querySelectorAll('[data-place-mode]').forEach(function (b) {
+      b.addEventListener('click', function () { setPlaceMode(b.getAttribute('data-place-mode')); save(); renderPlacement(); });
+    });
     const placeOut = $('placementOut');
     placeOut.addEventListener('click', function (e) {
       const t = e.target;
@@ -1287,8 +1394,10 @@
   populate();
   if (!P.TEMPLATES.some(function (t) { return t.id === S.template; }) && S.template !== 'custom') S.template = 'full';
   applyTemplate(S.template);
+  S.posY2 = S.posY;
   writeInputs();
   updateUIState();
   bind();
+  setPlaceMode(S.placeMode === 'corners' ? 'corners' : 'point');
   renderPlacement();
 })();
