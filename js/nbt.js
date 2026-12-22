@@ -130,6 +130,92 @@
     return w.result();
   };
 
+  // Reader ---------------------------------------------------------------------
+  /**
+   * Parse uncompressed NBT bytes into plain JavaScript values:
+   * compound -> object, list -> array, numbers -> Number (longs may lose
+   * precision), byte array -> Int8Array, int array -> Int32Array,
+   * long array -> Uint32Array of [hi, lo] pairs (same layout as the writer).
+   * Returns {name, value} of the root tag.
+   */
+  NBT.read = function (bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const dec = new TextDecoder('utf-8');
+    let pos = 0;
+    function need(n) { if (pos + n > bytes.length) throw new Error('Unexpected end of NBT data.'); }
+    function str() {
+      need(2);
+      const len = view.getUint16(pos); pos += 2;
+      need(len);
+      const s = dec.decode(bytes.subarray(pos, pos + len)); pos += len;
+      return s;
+    }
+    function payload(type, depth) {
+      if (depth > 512) throw new Error('NBT data is nested too deeply.');
+      let v, len, i;
+      switch (type) {
+        case T.BYTE: need(1); v = view.getInt8(pos); pos += 1; return v;
+        case T.SHORT: need(2); v = view.getInt16(pos); pos += 2; return v;
+        case T.INT: need(4); v = view.getInt32(pos); pos += 4; return v;
+        case T.LONG: need(8); v = view.getInt32(pos) * 4294967296 + view.getUint32(pos + 4); pos += 8; return v;
+        case T.FLOAT: need(4); v = view.getFloat32(pos); pos += 4; return v;
+        case T.DOUBLE: need(8); v = view.getFloat64(pos); pos += 8; return v;
+        case T.BYTE_ARRAY:
+          need(4); len = view.getInt32(pos); pos += 4; need(len);
+          v = new Int8Array(bytes.slice(pos, pos + len).buffer); pos += len; return v;
+        case T.STRING: return str();
+        case T.LIST: {
+          need(5);
+          const it = view.getUint8(pos); len = view.getInt32(pos + 1); pos += 5;
+          const arr = new Array(Math.max(0, len));
+          for (i = 0; i < len; i++) arr[i] = payload(it, depth + 1);
+          return arr;
+        }
+        case T.COMPOUND: {
+          const obj = {};
+          for (;;) {
+            need(1);
+            const t = view.getUint8(pos); pos += 1;
+            if (t === T.END) break;
+            const k = str();
+            obj[k] = payload(t, depth + 1);
+          }
+          return obj;
+        }
+        case T.INT_ARRAY:
+          need(4); len = view.getInt32(pos); pos += 4; need(len * 4);
+          v = new Int32Array(len);
+          for (i = 0; i < len; i++) { v[i] = view.getInt32(pos); pos += 4; }
+          return v;
+        case T.LONG_ARRAY:
+          need(4); len = view.getInt32(pos); pos += 4; need(len * 8);
+          v = new Uint32Array(len * 2);
+          for (i = 0; i < len * 2; i++) { v[i] = view.getUint32(pos); pos += 4; }
+          return v;
+        default:
+          throw new Error('Unknown NBT tag type ' + type + ' – this does not look like a valid file.');
+      }
+    }
+    need(1);
+    const rootType = view.getUint8(pos); pos += 1;
+    if (rootType !== T.COMPOUND) throw new Error('This file does not contain NBT data.');
+    const name = str();
+    return { name: name, value: payload(T.COMPOUND, 0) };
+  };
+
+  /** Decompress gzip / zlib data; uncompressed data is returned as is. */
+  NBT.decompress = async function (bytes) {
+    let format = null;
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) format = 'gzip';
+    else if (bytes[0] === 0x78 && (bytes[1] === 0x01 || bytes[1] === 0x5e || bytes[1] === 0x9c || bytes[1] === 0xda)) format = 'deflate';
+    if (!format) return bytes;
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('Your browser does not support DecompressionStream. Please use a recent Chrome, Edge, Firefox or Safari.');
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  };
+
   // Gzip -----------------------------------------------------------------------
   NBT.gzip = async function (bytes) {
     if (typeof CompressionStream === 'undefined') {
