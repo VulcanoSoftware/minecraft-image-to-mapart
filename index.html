@@ -33,11 +33,12 @@
       <section class="card">
         <h2><span class="step">1</span> Image</h2>
         <label class="dropzone" id="dropzone" tabindex="0">
-          <input type="file" id="fileInput" accept="image/*" hidden>
+          <input type="file" id="fileInput" accept="image/*,.litematic,.schem,.schematic,.nbt" hidden>
           <div class="dz-inner" id="dzInner">
             <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true"><path fill="currentColor" d="M19 13v6H5v-6H3v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6h-2zm-6-.83 2.59-2.58L17 11l-5 5-5-5 1.41-1.41L11 12.17V3h2v9.17z" transform="rotate(180 12 12)"/></svg>
             <strong>Drop an image here</strong>
             <span>or click to browse · you can also paste (Ctrl+V)</span>
+            <span class="dz-import">Already have a schematic? Drop a <b>.litematic</b>, <b>.schem</b> or <b>.nbt</b> file to view it.</span>
           </div>
         </label>
         <div class="file-info hidden" id="fileInfo"></div>
@@ -346,6 +347,7 @@
           <p>Pick a template, choose flat or 3D staircase, and download a schematic for Litematica or WorldEdit.</p>
           <button type="button" class="btn primary" id="emptyPick">Choose image</button>
           <button type="button" class="btn ghost" id="emptyDemo">Try a demo image</button>
+          <button type="button" class="btn ghost" id="emptyImport">Open a schematic</button>
         </div>
         <div class="stage hidden" id="stage">
           <canvas id="previewCanvas"></canvas>
@@ -457,6 +459,7 @@
   <script src="js/nbt.js"></script>
   <script src="js/converter.js"></script>
   <script src="js/exporters.js"></script>
+  <script src="js/importer.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

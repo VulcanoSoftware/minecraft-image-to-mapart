@@ -13,6 +13,7 @@ Turn any image into a Minecraft map art schematic, right in your browser. No ser
   - Concrete + Terracotta, Wool + Terracotta
   - Stained glass only, Wood planks only, Natural blocks, Grayscale
 - Flat (2D) or 3D staircase builds
+- **Import an existing schematic** (.litematic, .schem or .nbt) to view it without the source image: preview, colors, materials, placement helper, and export it to another format (for example .litematic → .schem or map files)
 - Export to **.litematic** (Litematica), **.schem** (WorldEdit / FAWE), **.nbt** (structure block), **map_#.dat** (map files), PNG preview and CSV material list
 
 **Advanced mode**
@@ -52,7 +53,8 @@ python3 -m http.server 8000
 | `js/converter.js` | Image adjustments, color matching, dithering and staircase heights |
 | `js/worker.js` | Runs the conversion in a Web Worker |
 | `js/exporters.js` | Builds the 3D structure and writes .schem / .litematic / .nbt / .dat |
-| `js/nbt.js` | NBT writer, gzip and zip helpers |
+| `js/importer.js` | Reads .litematic / .schem / .nbt files and reconstructs the map |
+| `js/nbt.js` | NBT reader/writer, gzip and zip helpers |
 | `js/app.js` | User interface |
 
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.

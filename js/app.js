@@ -265,7 +265,7 @@
       ' = ' + ec * shades + ' map colors available.';
     $('paletteHint').className = 'hint' + (ec === 0 ? ' error' : '');
 
-    const mapOnly = S.buildStyle === 'mapfile';
+    const mapOnly = result && result.imported ? false : S.buildStyle === 'mapfile';
     document.querySelectorAll('[data-export]').forEach(function (btn) {
       const f = btn.getAttribute('data-export');
       const structural = f === 'litematic' || f === 'schem' || f === 'nbt' || f === 'csv';
@@ -280,8 +280,11 @@
   // ---------------------------------------------------------------------------
   // Image loading
   // ---------------------------------------------------------------------------
+  const SCHEM_EXT = /\.(litematic|schem|schematic|nbt)$/i;
+
   function loadFile(file) {
-    if (!file || !/^image\//.test(file.type)) { toast('Please choose an image file.', true); return; }
+    if (file && SCHEM_EXT.test(file.name)) { importSchematic(file); return; }
+    if (!file || !/^image\//.test(file.type)) { toast('Please choose an image, or a .litematic, .schem or .nbt file.', true); return; }
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = function () {
@@ -291,7 +294,89 @@
     img.src = url;
   }
 
+  async function importSchematic(file) {
+    setBusy(true, 'Reading ' + file.name + '…', 0);
+    $('emptyState').classList.add('hidden');
+    await tick();
+    let imp;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      imp = await window.MapArtImport.importFile(bytes, file.name);
+    } catch (err) {
+      console.error(err);
+      setBusy(false);
+      if (!result) $('emptyState').classList.remove('hidden');
+      toast('Could not import ' + file.name + ': ' + err.message, true);
+      return;
+    }
+    setBusy(false);
+    image = null;
+    clearTimeout(convertTimer);
+    jobId++; // ignore a conversion that is still running
+    const name = file.name.replace(/\.[^.]+$/, '');
+    imageName = name;
+    const slug = name.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48);
+    if (slug) { S.artName = slug; $('artName').value = slug; }
+
+    // Preview pixels from the reconstructed map colors.
+    const preview = new Uint8ClampedArray(imp.w * imp.h * 4);
+    for (let i = 0; i < imp.codes.length; i++) {
+      const code = imp.codes[i];
+      if (!code) continue;
+      const rgb = P.COLOR_BY_ID[code >> 2].shades[code & 3];
+      preview[i * 4] = rgb[0]; preview[i * 4 + 1] = rgb[1]; preview[i * 4 + 2] = rgb[2]; preview[i * 4 + 3] = 255;
+    }
+    result = {
+      codes: imp.codes, preview: preview, w: imp.w, h: imp.h, source: null,
+      style: imp.style, blocks: imp.blocks, imported: imp,
+    };
+    view = 'map';
+    zoom = 0;
+    const pc = $('previewCanvas');
+    pc.width = imp.w; pc.height = imp.h;
+    pc.getContext('2d').putImageData(new ImageData(preview, imp.w, imp.h), 0, 0);
+    $('stage').classList.remove('hidden');
+    zoomFit();
+
+    // Dropzone + info box.
+    const dz = $('dropzone');
+    dz.classList.add('has-image');
+    $('dzInner').innerHTML = '';
+    const badge = document.createElement('div');
+    badge.className = 'dz-schem';
+    badge.textContent = (file.name.split('.').pop() || '').toUpperCase().slice(0, 9);
+    const txt = document.createElement('div');
+    txt.innerHTML = '<strong></strong><br><span></span>';
+    txt.querySelector('strong').textContent = file.name;
+    txt.querySelector('span').textContent = imp.size.join(' × ') + ' blocks · click to replace';
+    $('dzInner').appendChild(badge);
+    $('dzInner').appendChild(txt);
+
+    const unknownNames = Object.keys(imp.unknown);
+    let unknownCount = 0;
+    unknownNames.forEach(function (k) { unknownCount += imp.unknown[k]; });
+    const info = $('fileInfo');
+    info.classList.remove('hidden');
+    info.classList.add('import-info');
+    info.innerHTML = '<b>Imported ' + escapeHtml(imp.format) + '</b><br>' +
+      'Map art: ' + imp.w + ' × ' + imp.h + ' px · ' + (imp.style === 'staircase' ? '3D staircase' : 'flat') +
+      (imp.noobline ? ' · noobline detected' : '') +
+      (imp.name && imp.name !== name ? '<br>Name: ' + escapeHtml(imp.name) : '') +
+      (imp.author ? '<br>Author: ' + escapeHtml(imp.author) : '') +
+      (unknownCount ? '<br><span class="warn">' + unknownCount + ' pixel' + (unknownCount > 1 ? 's' : '') + ' use blocks without a known map color (' +
+        escapeHtml(unknownNames.slice(0, 4).map(function (n) { return n.replace('minecraft:', ''); }).join(', ')) +
+        (unknownNames.length > 4 ? ', …' : '') + ') and are shown as empty.</span>' : '') +
+      '<br><span class="muted">Settings that change the image do not apply to an imported schematic. You can still export it to another format.</span>';
+
+    refreshBuildInfo();
+    updateUIState();
+    applyView();
+    toast('Imported ' + file.name + (unknownCount ? ' – some blocks have no known map color.' : '.'));
+  }
+
   function setImage(img, name) {
+    $('fileInfo').classList.add('hidden');
+    $('fileInfo').classList.remove('import-info');
     image = img;
     imageName = name || 'image';
     const slug = imageName.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48);
@@ -496,6 +581,7 @@
   }
 
   function computeMaterials() {
+    if (result.imported) return { list: result.imported.materials, height: result.imported.height };
     const blocks = result.blocks;
     const counts = {}; // key state|kind
     const add = function (state, kind, n) {
@@ -590,7 +676,7 @@
   }
 
   function swatchColor(state) {
-    const cid = BLOCK_COLOR[state];
+    const cid = BLOCK_COLOR[state] || (window.MapArtImport ? window.MapArtImport.colorOf(state) : 0);
     if (cid) { const c = P.COLOR_BY_ID[cid].shades[1]; return 'rgb(' + c.join(',') + ')'; }
     return '#777';
   }
@@ -952,6 +1038,11 @@
   }
 
   function applyView() {
+    const noSource = !!(result && !result.source);
+    if (noSource) view = 'map';
+    document.querySelectorAll('[data-view]').forEach(function (b) {
+      if (b.getAttribute('data-view') !== 'map') { b.disabled = noSource; b.title = noSource ? 'Not available for an imported schematic' : ''; }
+    });
     const stage = $('stage');
     const oc = $('originalCanvas');
     const handle = $('compareHandle');
@@ -976,13 +1067,16 @@
     if (x < 0 || y < 0 || x >= result.w || y >= result.h) { tip.classList.add('hidden'); return; }
     const code = result.codes[y * result.w + x];
     let html = '<div>Pixel <b>' + x + ', ' + y + '</b> · map <b>' + (Math.floor(y / 128) + 1) + '-' + (Math.floor(x / 128) + 1) + '</b></div>';
-    if (!code) {
+    if (!code && result.imported && result.imported.pixelState[y * result.w + x]) {
+      html += '<div class="muted">' + escapeHtml(blockName(result.imported.palette[result.imported.pixelState[y * result.w + x]])) + ' (no known map color)</div>';
+    } else if (!code) {
       html += '<div class="muted">Transparent (no block)</div>';
     } else {
       const c = P.COLOR_BY_ID[code >> 2];
       const rgb = c.shades[code & 3];
       html += '<div><i class="sw" style="background:rgb(' + rgb.join(',') + ')"></i>' + escapeHtml(c.name) + ' · ' + SHADE_NAMES[code & 3] + '</div>';
-      if (result.style !== 'mapfile' && result.blocks[c.id]) html += '<div class="muted">' + escapeHtml(blockName(result.blocks[c.id])) + '</div>';
+      if (result.imported) html += '<div class="muted">' + escapeHtml(blockName(result.imported.palette[result.imported.pixelState[y * result.w + x]])) + '</div>';
+      else if (result.style !== 'mapfile' && result.blocks[c.id]) html += '<div class="muted">' + escapeHtml(blockName(result.blocks[c.id])) + '</div>';
     }
     tip.innerHTML = html;
     tip.classList.remove('hidden');
@@ -1295,6 +1389,7 @@
     });
     $('emptyPick').addEventListener('click', function () { $('fileInput').click(); });
     $('emptyDemo').addEventListener('click', demoImage);
+    $('emptyImport').addEventListener('click', function () { $('fileInput').click(); });
 
     // Zoom & view
     $('zoomIn').addEventListener('click', function () { setZoom(zoom < 1 ? zoom * 1.25 : Math.floor(zoom) + 1); });
